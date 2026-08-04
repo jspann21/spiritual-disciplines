@@ -81,6 +81,13 @@ Settings include light, dark, or system theme; accent color; Bible translation; 
 
 ## Changelog
 
+### 1.2.1 — August 4, 2026
+
+- Added Android share-sheet support for saving shared text directly as a prayer request.
+- Added optional prayer-request content with a database migration that preserves existing data.
+- Kept next-day Bible reading navigation available after completing the current reading.
+- Updated the Android build toolchain and improved Gradle synchronization performance.
+
 ### 1.2.0 — July 15, 2026
 
 - Unified discipline tabs with consistent top controls, date navigation, cards, actions, and empty states.
