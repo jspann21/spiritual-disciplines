@@ -85,16 +85,20 @@ class MainViewModel(
         }
     }
 
-    fun addPrayerRequest(title: String, category: String) {
+    fun addPrayerRequest(title: String, content: String, category: String) {
         viewModelScope.launch {
-            repository.insertPrayerRequest(PrayerRequest(title = title, category = category))
+            repository.insertPrayerRequest(
+                PrayerRequest(title = title, content = content, category = category)
+            )
         }
     }
 
-    fun updatePrayerRequest(id: Int, title: String, category: String) {
+    fun updatePrayerRequest(id: Int, title: String, content: String, category: String) {
         viewModelScope.launch {
             prayerRequests.value.find { it.id == id }?.let { existing ->
-                repository.insertPrayerRequest(existing.copy(title = title, category = category))
+                repository.insertPrayerRequest(
+                    existing.copy(title = title, content = content, category = category)
+                )
             }
         }
     }

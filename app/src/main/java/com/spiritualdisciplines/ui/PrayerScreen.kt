@@ -47,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -99,14 +101,14 @@ fun PrayerScreen(
     val requests by viewModel.prayerRequests.collectAsStateWithLifecycle()
     var showDialog by remember { mutableStateOf(false) }
     var editingRequest by remember { mutableStateOf<PrayerRequest?>(null) }
-    var newPrayerInitialTitle by remember { mutableStateOf("") }
+    var newPrayerInitialContent by remember { mutableStateOf("") }
     var selectedTabIndex by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(sharedPrayerText) {
         if (!sharedPrayerText.isNullOrBlank()) {
             selectedTabIndex = 0
             editingRequest = null
-            newPrayerInitialTitle = sharedPrayerText
+            newPrayerInitialContent = sharedPrayerText
             showDialog = true
             onSharedPrayerHandled()
         }
@@ -147,7 +149,7 @@ fun PrayerScreen(
             if (selectedTabIndex == 0 && filteredRequests.isNotEmpty()) {
                 FloatingActionButton(onClick = {
                     haptics.pressed {
-                        newPrayerInitialTitle = ""
+                        newPrayerInitialContent = ""
                         showDialog = true
                     }
                 }) {
@@ -187,7 +189,7 @@ fun PrayerScreen(
                         PrayerEmptyState(
                             archived = selectedTabIndex == 1,
                             onAdd = {
-                                newPrayerInitialTitle = ""
+                                newPrayerInitialContent = ""
                                 showDialog = true
                             }
                         )
@@ -195,14 +197,23 @@ fun PrayerScreen(
                 }
                 items(filteredRequests, key = { it.id }) { req ->
                     var menuExpanded by remember(req.id) { mutableStateOf(false) }
-                    DisciplineCard(modifier = Modifier.fillMaxWidth()) {
+                    DisciplineCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            editingRequest = req
+                            newPrayerInitialContent = ""
+                            showDialog = true
+                        }
+                    ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    MarkdownText(
+                                    Text(
                                         text = req.title,
                                         style = MaterialTheme.typography.titleMedium,
-                                        textDecoration = if (req.isAnswered) TextDecoration.LineThrough else null
+                                        textDecoration = if (req.isAnswered) TextDecoration.LineThrough else null,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(text = "Category: ${req.category}", style = MaterialTheme.typography.bodySmall)
                                 }
@@ -223,7 +234,7 @@ fun PrayerScreen(
                                                 text = { Text("Edit") },
                                                 onClick = { 
                                                     editingRequest = req
-                                                    newPrayerInitialTitle = ""
+                                                    newPrayerInitialContent = ""
                                                     showDialog = true
                                                     menuExpanded = false 
                                                 }
@@ -288,24 +299,25 @@ fun PrayerScreen(
 
         if (showDialog) {
             PrayerDialog(
-                initialTitle = editingRequest?.title ?: newPrayerInitialTitle,
+                initialTitle = editingRequest?.title ?: "",
+                initialContent = editingRequest?.content ?: newPrayerInitialContent,
                 initialCategory = editingRequest?.category ?: "Personal",
                 isEdit = editingRequest != null,
                 onDismiss = { 
                     showDialog = false
                     editingRequest = null
-                    newPrayerInitialTitle = ""
+                    newPrayerInitialContent = ""
                 },
-                onSave = { title, cat ->
+                onSave = { title, content, cat ->
                     val requestBeingEdited = editingRequest
                     if (requestBeingEdited != null) {
-                        viewModel.updatePrayerRequest(requestBeingEdited.id, title, cat)
+                        viewModel.updatePrayerRequest(requestBeingEdited.id, title, content, cat)
                     } else {
-                        viewModel.addPrayerRequest(title, cat)
+                        viewModel.addPrayerRequest(title, content, cat)
                     }
                     showDialog = false
                     editingRequest = null
-                    newPrayerInitialTitle = ""
+                    newPrayerInitialContent = ""
                 }
             )
         }
@@ -446,11 +458,22 @@ fun PrayerSessionScreen(
                     MarkdownText(
                         text = req.title,
                         style = MaterialTheme.typography.headlineLarge,
-                        textAlign = if (req.title.hasMarkdownList()) TextAlign.Start else TextAlign.Center,
+                        textAlign = TextAlign.Center,
                         lineHeight = 40.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (req.content.isNotBlank()) {
+                        Spacer(Modifier.height(20.dp))
+                        MarkdownText(
+                            text = req.content,
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = if (req.content.hasMarkdownList()) TextAlign.Start else TextAlign.Center,
+                            lineHeight = 28.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
 
@@ -517,20 +540,22 @@ fun PrayerSessionScreen(
 @Composable
 fun PrayerDialog(
     initialTitle: String,
+    initialContent: String,
     initialCategory: String,
     isEdit: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit
+    onSave: (String, String, String) -> Unit
 ) {
     val haptics = rememberExpressiveHaptics()
-    var title by remember(initialTitle) { mutableStateOf(TextFieldValue(initialTitle)) }
+    var title by remember(initialTitle) { mutableStateOf(initialTitle) }
+    var content by remember(initialContent) { mutableStateOf(TextFieldValue(initialContent)) }
     var category by remember(initialCategory) { mutableStateOf(initialCategory) }
     val editorFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val categories = listOf("Personal", "Family", "Church", "Unbelievers", "Missionaries", "Nation/leaders")
 
     fun applyFormatting(transform: (TextFieldValue) -> TextFieldValue) {
-        title = transform(title)
+        content = transform(content)
         editorFocusRequester.requestFocus()
         keyboardController?.show()
     }
@@ -560,9 +585,11 @@ fun PrayerDialog(
                         Button(
                             shapes = ButtonDefaults.shapes(),
                             onClick = {
-                                if (title.text.isNotBlank()) haptics.confirmed { onSave(title.text, category) }
+                                if (title.isNotBlank()) {
+                                    haptics.confirmed { onSave(title.trim(), content.text, category) }
+                                }
                             },
-                            enabled = title.text.isNotBlank(),
+                            enabled = title.isNotBlank(),
                             modifier = Modifier.padding(end = 8.dp)
                         ) {
                             Text("Save")
@@ -577,6 +604,15 @@ fun PrayerDialog(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Title") },
+                            placeholder = { Text("Who or what is this prayer for?") },
+                            singleLine = true
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
                         Text("Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.height(8.dp))
                         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -590,30 +626,38 @@ fun PrayerDialog(
                         }
                     }
 
-                    Box(
+                    Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
-                        if (title.text.isEmpty()) {
-                            Text(
-                                text = "What's on your heart?",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        Text(
+                            text = "Prayer request",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (content.text.isEmpty()) {
+                                Text(
+                                    text = "What's on your heart?",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                )
+                            }
+                            BasicTextField(
+                                value = content,
+                                onValueChange = { content = it.withContinuedBulletFrom(content) },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .focusRequester(editorFocusRequester),
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
                             )
                         }
-                        BasicTextField(
-                            value = title,
-                            onValueChange = { title = it.withContinuedBulletFrom(title) },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .focusRequester(editorFocusRequester),
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
-                        )
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

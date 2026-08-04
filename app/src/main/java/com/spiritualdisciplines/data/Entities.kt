@@ -20,6 +20,7 @@ data class DailyRecord(
 data class PrayerRequest(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val title: String,
+    val content: String = "",
     val category: String,
     val lastPrayedDate: String? = null,
     val isAnswered: Boolean = false,
