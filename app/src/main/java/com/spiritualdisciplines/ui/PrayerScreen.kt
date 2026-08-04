@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -89,12 +90,27 @@ import kotlin.math.absoluteValue
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PrayerScreen(viewModel: MainViewModel) {
+fun PrayerScreen(
+    viewModel: MainViewModel,
+    sharedPrayerText: String? = null,
+    onSharedPrayerHandled: () -> Unit = {}
+) {
     val haptics = rememberExpressiveHaptics()
     val requests by viewModel.prayerRequests.collectAsStateWithLifecycle()
     var showDialog by remember { mutableStateOf(false) }
     var editingRequest by remember { mutableStateOf<PrayerRequest?>(null) }
+    var newPrayerInitialTitle by remember { mutableStateOf("") }
     var selectedTabIndex by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(sharedPrayerText) {
+        if (!sharedPrayerText.isNullOrBlank()) {
+            selectedTabIndex = 0
+            editingRequest = null
+            newPrayerInitialTitle = sharedPrayerText
+            showDialog = true
+            onSharedPrayerHandled()
+        }
+    }
     
     val filteredRequests = remember(requests, selectedTabIndex) {
         requests.filter {
@@ -129,7 +145,12 @@ fun PrayerScreen(viewModel: MainViewModel) {
         },
         floatingActionButton = {
             if (selectedTabIndex == 0 && filteredRequests.isNotEmpty()) {
-                FloatingActionButton(onClick = { haptics.pressed { showDialog = true } }) {
+                FloatingActionButton(onClick = {
+                    haptics.pressed {
+                        newPrayerInitialTitle = ""
+                        showDialog = true
+                    }
+                }) {
                     Icon(Icons.Default.Add, contentDescription = "Add prayer")
                 }
             }
@@ -165,7 +186,10 @@ fun PrayerScreen(viewModel: MainViewModel) {
                     item {
                         PrayerEmptyState(
                             archived = selectedTabIndex == 1,
-                            onAdd = { showDialog = true }
+                            onAdd = {
+                                newPrayerInitialTitle = ""
+                                showDialog = true
+                            }
                         )
                     }
                 }
@@ -199,6 +223,7 @@ fun PrayerScreen(viewModel: MainViewModel) {
                                                 text = { Text("Edit") },
                                                 onClick = { 
                                                     editingRequest = req
+                                                    newPrayerInitialTitle = ""
                                                     showDialog = true
                                                     menuExpanded = false 
                                                 }
@@ -263,12 +288,13 @@ fun PrayerScreen(viewModel: MainViewModel) {
 
         if (showDialog) {
             PrayerDialog(
-                initialTitle = editingRequest?.title ?: "",
+                initialTitle = editingRequest?.title ?: newPrayerInitialTitle,
                 initialCategory = editingRequest?.category ?: "Personal",
                 isEdit = editingRequest != null,
                 onDismiss = { 
                     showDialog = false
                     editingRequest = null
+                    newPrayerInitialTitle = ""
                 },
                 onSave = { title, cat ->
                     val requestBeingEdited = editingRequest
@@ -279,6 +305,7 @@ fun PrayerScreen(viewModel: MainViewModel) {
                     }
                     showDialog = false
                     editingRequest = null
+                    newPrayerInitialTitle = ""
                 }
             )
         }
@@ -496,8 +523,8 @@ fun PrayerDialog(
     onSave: (String, String) -> Unit
 ) {
     val haptics = rememberExpressiveHaptics()
-    var title by remember { mutableStateOf(TextFieldValue(initialTitle)) }
-    var category by remember { mutableStateOf(initialCategory) }
+    var title by remember(initialTitle) { mutableStateOf(TextFieldValue(initialTitle)) }
+    var category by remember(initialCategory) { mutableStateOf(initialCategory) }
     val editorFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val categories = listOf("Personal", "Family", "Church", "Unbelievers", "Missionaries", "Nation/leaders")

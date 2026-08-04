@@ -25,6 +25,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
@@ -58,11 +59,23 @@ val bottomNavItems = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(viewModel: MainViewModel) {
+fun MainScreen(
+    viewModel: MainViewModel,
+    sharedPrayerText: String? = null,
+    onSharedPrayerHandled: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val haptics = rememberExpressiveHaptics()
     val context = LocalContext.current
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(sharedPrayerText) {
+        if (!sharedPrayerText.isNullOrBlank()) {
+            navController.navigate(Screen.Prayer.route) {
+                launchSingleTop = true
+            }
+        }
+    }
 
     if (updateState is UpdateUiState.Available) {
         val update = (updateState as UpdateUiState.Available).update
@@ -132,7 +145,13 @@ fun MainScreen(viewModel: MainViewModel) {
         NavHost(navController, startDestination = Screen.Dashboard.route, Modifier.padding(innerPadding)) {
             composable(Screen.Dashboard.route) { DashboardScreen(viewModel, onSettingsClick = { navController.navigate("settings") }) }
             composable(Screen.Bible.route) { BibleScreen(viewModel) }
-            composable(Screen.Prayer.route) { PrayerScreen(viewModel) }
+            composable(Screen.Prayer.route) {
+                PrayerScreen(
+                    viewModel = viewModel,
+                    sharedPrayerText = sharedPrayerText,
+                    onSharedPrayerHandled = onSharedPrayerHandled
+                )
+            }
             composable(Screen.Memory.route) { MemoryScreen(viewModel) }
             composable(Screen.Journal.route) { JournalScreen(viewModel) }
             composable("settings") { SettingsScreen(viewModel, onBack = { navController.popBackStack() }) }
