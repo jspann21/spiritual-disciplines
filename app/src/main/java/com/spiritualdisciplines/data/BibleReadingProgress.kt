@@ -24,6 +24,18 @@ internal class BibleReadingProgress private constructor(
             emptySet()
         }
 
+    fun isComplete(
+        scope: String,
+        passages: List<String>,
+        previousPassages: List<String>?,
+        legacyDayMarkedRead: Boolean
+    ): Boolean {
+        if (passages.isEmpty() || needsReview(scope, previousPassages)) return false
+        // Only records without scoped progress can rely on the old date-wide flag.
+        if (saved.isEmpty()) return legacyDayMarkedRead
+        return checked(scope, passages, previousPassages).containsAll(passages)
+    }
+
     fun passagesAtLegacyPositions(passages: List<String>): Set<String> =
         passages.filterIndexed { index, _ -> index in legacyPositions }.toSet()
 

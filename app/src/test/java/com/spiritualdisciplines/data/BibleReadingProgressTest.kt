@@ -73,6 +73,40 @@ class BibleReadingProgressTest {
     }
 
     @Test
+    fun catchUpDoesNotBorrowCompletionFromAnotherPlanOrStartDate() {
+        val otherScope = BibleReadingProgress.scope("mcheyne", 20_454L)
+        val shiftedScope = BibleReadingProgress.scope(plan, 20_455L)
+        val first = listOf("Genesis 1", "Psalms 19")
+        val other = listOf("Matthew 1", "Ezra 1")
+        val completeFirst = BibleReadingProgress.parse(
+            BibleReadingProgress.parse("").save(scope, first.toSet())
+        )
+
+        assertTrue(completeFirst.isComplete(scope, first, null, true))
+        assertFalse(completeFirst.isComplete(otherScope, other, null, true))
+        assertFalse(completeFirst.isComplete(shiftedScope, first, null, true))
+
+        val partialOther = BibleReadingProgress.parse(completeFirst.save(otherScope, setOf(other.first())))
+        assertFalse(partialOther.isComplete(otherScope, other, null, false))
+        assertTrue(partialOther.isComplete(scope, first, null, false))
+        assertEquals(first.toSet(), partialOther.checked(scope, first, null))
+    }
+
+    @Test
+    fun catchUpPreservesLegacyCompletionUnlessAnAffectedDayNeedsReview() {
+        val legacy = BibleReadingProgress.parse("0,1,2,3")
+        val corrected = FiveDayReadingPlanData.readings[31].passages
+        val previous = requireNotNull(PreviousFiveDayAssignments.passages(plan, 32))
+        val carried = legacy.carryConfirmed(previous, corrected)
+        assertTrue(legacy.isComplete(scope, previous, null, true))
+        assertFalse(legacy.isComplete(scope, corrected, previous, true))
+        val resolved = BibleReadingProgress.parse(legacy.save(scope, carried))
+        assertFalse(resolved.isComplete(scope, corrected, previous, true))
+        val finished = BibleReadingProgress.parse(resolved.save(scope, corrected.toSet()))
+        assertTrue(finished.isComplete(scope, corrected, previous, false))
+    }
+
+    @Test
     fun fiveDayPlanContainsEveryChapterOnce() {
         val assignments = FiveDayReadingPlanData.readings
         assertEquals((1..260).toList(), assignments.map { it.dayOfYear })

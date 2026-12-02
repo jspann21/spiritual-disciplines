@@ -101,9 +101,11 @@ fun BibleScreen(viewModel: MainViewModel) {
             val date = planStartDate.plusDays((planDay - 1).toLong()).format(DateTimeFormatter.ISO_LOCAL_DATE)
             val record = recordsByDate[date]
             val previous = PreviousFiveDayAssignments.passages(currentPlan.id, planDay)
-            val needsLegacyReview = previous != null && record != null &&
-                BibleReadingProgress.parse(record.bibleProgress).needsReview(progressScope, previous)
-            reading.passages.isNotEmpty() && (record?.readBible != true || needsLegacyReview)
+            val complete = record?.let {
+                BibleReadingProgress.parse(it.bibleProgress)
+                    .isComplete(progressScope, reading.passages, previous, it.readBible)
+            } ?: false
+            reading.passages.isNotEmpty() && !complete
         } ?: dayOfYear
     }
     val isBehind = nextPlanDay < dayOfYear
