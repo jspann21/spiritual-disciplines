@@ -6,7 +6,8 @@ class AppRepository(private val appDao: AppDao) {
 
     fun getDailyRecord(date: String): Flow<DailyRecord?> = appDao.getDailyRecord(date)
     fun getAllDailyRecords(): Flow<List<DailyRecord>> = appDao.getAllDailyRecords()
-    suspend fun insertDailyRecord(record: DailyRecord) = appDao.insertDailyRecord(record)
+    suspend fun updateDailyRecord(date: String, update: (DailyRecord) -> DailyRecord) =
+        appDao.updateDailyRecord(date, update)
 
     fun getAllPrayerRequests(): Flow<List<PrayerRequest>> = appDao.getAllPrayerRequests()
     suspend fun insertPrayerRequest(request: PrayerRequest) = appDao.insertPrayerRequest(request)

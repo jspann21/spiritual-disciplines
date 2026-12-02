@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 data class DailyRecord(
     @PrimaryKey val date: String,
     val readBible: Boolean = false,
-    val bibleProgress: String = "", // e.g., "0,2" for passages index 0 and 2
+    val bibleProgress: String = "", // Versioned passage references or legacy checkbox positions
     val pray: Boolean = false,
     val reviewVerse: Boolean = false,
     val journal: Boolean = false,
