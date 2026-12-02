@@ -76,12 +76,7 @@ class MainViewModel(
 
     fun updateDailyRecord(date: String, update: (DailyRecord) -> DailyRecord) {
         viewModelScope.launch {
-            val current = if (date == todayDateString) {
-                todayRecord.value
-            } else {
-                allDailyRecords.value.firstOrNull { it.date == date } ?: DailyRecord(date)
-            }
-            repository.insertDailyRecord(update(current))
+            repository.updateDailyRecord(date, update)
         }
     }
 
@@ -176,7 +171,7 @@ class MainViewModel(
             repository.insertJournalEntry(entry)
 
             if (entry.date == todayDateString) {
-                repository.insertDailyRecord(todayRecord.value.copy(journal = entry.content.isNotBlank()))
+                repository.updateDailyRecord(todayDateString) { it.copy(journal = entry.content.isNotBlank()) }
             }
         }
     }

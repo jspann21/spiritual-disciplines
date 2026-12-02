@@ -1,6 +1,8 @@
 package com.spiritualdisciplines.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -23,7 +26,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.spiritualdisciplines.data.BibleReadingProgress
 import com.spiritualdisciplines.data.DailyRecord
+import com.spiritualdisciplines.data.PreviousFiveDayAssignments
 import com.spiritualdisciplines.data.ReadingPlanRepository
 import com.spiritualdisciplines.viewmodel.MainViewModel
 import java.time.LocalDate
@@ -81,31 +85,79 @@ fun BibleScreen(viewModel: MainViewModel) {
         allRecords.firstOrNull { it.date == selectedDateString } ?: DailyRecord(selectedDateString)
     }
 
-    // Parse the bibleProgress string (e.g. "0,2")
-    val completedIndexes = remember(selectedRecord.bibleProgress) {
-        selectedRecord.bibleProgress.split(",").mapNotNullTo(mutableSetOf()) { it.toIntOrNull() }
+    val progressScope = BibleReadingProgress.scope(currentPlan.id, startDateEpoch)
+    val previousPassages = PreviousFiveDayAssignments.passages(currentPlan.id, selectedPlanDay)
+    val progress = remember(selectedRecord.bibleProgress) {
+        BibleReadingProgress.parse(selectedRecord.bibleProgress)
     }
+    val needsReview = progress.needsReview(progressScope, previousPassages)
+    val checked = progress.checked(progressScope, selectedReading.passages, previousPassages)
+    var showReview by remember(progressScope, selectedDateString) { mutableStateOf(false) }
 
-    val allCompleted = selectedReading.passages.isNotEmpty() &&
-        selectedReading.passages.indices.all { completedIndexes.contains(it) }
-
-    val nextPlanDay = remember(allRecords, currentPlan, planStartDate, dayOfYear) {
+    val nextPlanDay = remember(allRecords, currentPlan, planStartDate, dayOfYear, progressScope) {
         val recordsByDate = allRecords.associateBy { it.date }
         (1 until dayOfYear).firstOrNull { planDay ->
             val reading = currentPlan.getReadingForDay(planDay)
             val date = planStartDate.plusDays((planDay - 1).toLong()).format(DateTimeFormatter.ISO_LOCAL_DATE)
-            reading.passages.isNotEmpty() && recordsByDate[date]?.readBible != true
+            val record = recordsByDate[date]
+            val previous = PreviousFiveDayAssignments.passages(currentPlan.id, planDay)
+            val needsLegacyReview = previous != null && record != null &&
+                BibleReadingProgress.parse(record.bibleProgress).needsReview(progressScope, previous)
+            reading.passages.isNotEmpty() && (record?.readBible != true || needsLegacyReview)
         } ?: dayOfYear
     }
     val isBehind = nextPlanDay < dayOfYear
 
-    // Synchronize the selected day's master `readBible` boolean with its passages.
-    LaunchedEffect(allCompleted, selectedRecord.readBible, selectedDateString) {
-        if (allCompleted && !selectedRecord.readBible) {
-            viewModel.updateDailyRecord(selectedDateString) { it.copy(readBible = true) }
-        } else if (!allCompleted && selectedRecord.readBible) {
-            viewModel.updateDailyRecord(selectedDateString) { it.copy(readBible = false) }
+    fun resolveOldChecks(keepMatching: Boolean) {
+        showReview = false
+        viewModel.updateDailyRecord(selectedDateString) { record ->
+            val stored = BibleReadingProgress.parse(record.bibleProgress)
+            if (!stored.needsReview(progressScope, previousPassages) || previousPassages == null) {
+                record
+            } else {
+                val carry = if (keepMatching) {
+                    stored.carryConfirmed(previousPassages, selectedReading.passages)
+                } else {
+                    emptySet()
+                }
+                record.copy(
+                    bibleProgress = stored.save(progressScope, carry),
+                    readBible = selectedReading.passages.isNotEmpty() && selectedReading.passages.all { it in carry }
+                )
+            }
         }
+    }
+
+    if (showReview && needsReview && previousPassages != null) {
+        val oldChecks = progress.passagesAtLegacyPositions(previousPassages)
+        val retained = progress.carryConfirmed(previousPassages, selectedReading.passages)
+        AlertDialog(
+            onDismissRequest = { showReview = false },
+            title = { Text("Review old checkmarks") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("The app didn’t save which plan these checks came from. If this was your old Five Day list, the checked passages below are the ones it would have meant.")
+                    Text(
+                        if (oldChecks.isEmpty()) "None of the saved checks match positions in the old Five Day list."
+                        else oldChecks.joinToString("\n")
+                    )
+                    if (retained.isNotEmpty()) {
+                        Text("Only passages also on the corrected list will carry over.")
+                    }
+                }
+            },
+            confirmButton = {
+                if (retained.isNotEmpty()) {
+                    TextButton(onClick = { resolveOldChecks(true) }) { Text("Keep matching checks") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { resolveOldChecks(false) }) { Text("Start with no checks") }
+            }
+        )
     }
 
     val tabs = remember { listOf("Daily Plan", "Read Bible") }
@@ -138,6 +190,7 @@ fun BibleScreen(viewModel: MainViewModel) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -183,8 +236,13 @@ fun BibleScreen(viewModel: MainViewModel) {
                             )
                         }
 
-                        selectedReading.passages.forEachIndexed { index, passage ->
-                            val isChecked = completedIndexes.contains(index)
+                        if (needsReview) {
+                            Text("This day’s readings changed. Review your old checkmarks before updating them.")
+                            TextButton(onClick = { showReview = true }) { Text("Review old checkmarks") }
+                        }
+
+                        selectedReading.passages.forEach { passage ->
+                            val isChecked = passage in checked
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -192,15 +250,22 @@ fun BibleScreen(viewModel: MainViewModel) {
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clickable {
-                                            val newIndexes = if (isChecked) {
-                                                completedIndexes - index
-                                            } else {
-                                                completedIndexes + index
-                                            }
+                                        .clickable(enabled = !needsReview) {
                                             if (isChecked) haptics.toggle(false) else haptics.confirm()
-                                            viewModel.updateDailyRecord(selectedDateString) {
-                                                it.copy(bibleProgress = newIndexes.joinToString(",")) 
+                                            viewModel.updateDailyRecord(selectedDateString) { record ->
+                                                val stored = BibleReadingProgress.parse(record.bibleProgress)
+                                                if (stored.needsReview(progressScope, previousPassages)) {
+                                                    record
+                                                } else {
+                                                    val current = stored.checked(
+                                                        progressScope, selectedReading.passages, previousPassages
+                                                    )
+                                                    val updated = if (isChecked) current - passage else current + passage
+                                                    record.copy(
+                                                        bibleProgress = stored.save(progressScope, updated),
+                                                        readBible = selectedReading.passages.all { it in updated }
+                                                    )
+                                                }
                                             }
                                         }
                                         .padding(vertical = 8.dp),

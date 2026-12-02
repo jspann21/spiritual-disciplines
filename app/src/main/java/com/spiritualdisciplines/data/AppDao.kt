@@ -19,6 +19,16 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDailyRecord(record: DailyRecord)
 
+    @Query("SELECT * FROM daily_records WHERE date = :date")
+    suspend fun readDailyRecord(date: String): DailyRecord?
+
+    @Transaction
+    suspend fun updateDailyRecord(date: String, update: (DailyRecord) -> DailyRecord) {
+        val current = readDailyRecord(date) ?: DailyRecord(date)
+        val updated = update(current)
+        if (updated != current) insertDailyRecord(updated)
+    }
+
     // Prayer Requests
     @Query("SELECT * FROM prayer_requests ORDER BY id DESC")
     fun getAllPrayerRequests(): Flow<List<PrayerRequest>>
