@@ -18,7 +18,7 @@ internal class BibleReadingProgress private constructor(
         previousPassages != null && legacyPositions.isNotEmpty() && scope !in saved
 
     fun checked(scope: String, passages: List<String>, previousPassages: List<String>?): Set<String> =
-        saved[scope]?.intersect(passages.toSet()) ?: if (previousPassages == null) {
+        saved[scope]?.intersect(passages.toSet()) ?: if (saved.isEmpty() && previousPassages == null) {
             passagesAtLegacyPositions(passages)
         } else {
             emptySet()
